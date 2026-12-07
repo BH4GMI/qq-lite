@@ -29,7 +29,8 @@ public final class LazyLocationMapHooks {
     ));
 
     private static final Set<String> HEAVY_MODULE_LIBS = new HashSet<>(Arrays.asList(
-            "zplan_interface_dynamic", "zplan_service"
+            "zplan_interface_dynamic", "zplan_service", "zplan-android", "ace_zplan",
+            "UE4", "UE4Bundle-Splittables", "QQShow2DEngine_android"
     ));
 
     private static final Set<String> TRACKER_AI_LIBS = new HashSet<>(Arrays.asList(

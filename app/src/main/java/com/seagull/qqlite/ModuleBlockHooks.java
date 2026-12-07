@@ -15,6 +15,10 @@ public final class ModuleBlockHooks {
     private ModuleBlockHooks() {}
 
     public static void install(ClassLoader cl, final OptConfig cfg) {
+        // 拦截所有非核心业务的 Activity 跳转与 Service 拉起（小程序/农场/漫剧/脑洞秀/ZPlan/UE4/Zootopia）
+        if (cfg.blockMiniProgram || cfg.blockHeavyModules) {
+            hookEntryAndServiceBlocker(cfg);
+        }
         if (cfg.blockMiniProgram) {
             hookMiniProgramRemoval(cl);
         }
@@ -49,15 +53,15 @@ public final class ModuleBlockHooks {
         }
     }
 
-    private static void hookMiniProgramRemoval(ClassLoader cl) {
-        // 1. 拦截小程序/小游戏/经典农场/脑洞秀/漫剧的 Activity 跳转
+    private static void hookEntryAndServiceBlocker(final OptConfig cfg) {
         XpCompat.hookAllMethods(Instrumentation.class, "execStartActivity", new XpCompat.MethodHook() {
             @Override
             protected void beforeHookedMethod(XpCompat.MethodParam param) {
                 Intent intent = findIntentArg(param.args);
                 if (intent != null && intent.getComponent() != null) {
                     String clsName = intent.getComponent().getClassName();
-                    if (isBlockedActivityTarget(clsName)) {
+                    if ((cfg.blockMiniProgram && isMiniBlockedTarget(clsName))
+                            || (cfg.blockHeavyModules && isHeavyBlockedTarget(clsName))) {
                         HookEntry.log("[Block] Blocked startActivity: " + clsName);
                         param.setResult(null);
                     }
@@ -65,12 +69,11 @@ public final class ModuleBlockHooks {
             }
         });
 
-        // 2. 拦截 bindService / startService，禁止拉起 Ilink2Service 等小程序后台进程
         XpCompat.hookAllMethods(ContextWrapper.class, "bindService", new XpCompat.MethodHook() {
             @Override
             protected void beforeHookedMethod(XpCompat.MethodParam param) {
                 Intent intent = findIntentArg(param.args);
-                if (isBlockedServiceIntent(intent)) {
+                if (isBlockedServiceIntent(intent, cfg)) {
                     HookEntry.log("[Service] Blocked bindService: " + intent.getComponent().getClassName());
                     param.setResult(Boolean.FALSE);
                 }
@@ -80,19 +83,21 @@ public final class ModuleBlockHooks {
             @Override
             protected void beforeHookedMethod(XpCompat.MethodParam param) {
                 Intent intent = findIntentArg(param.args);
-                if (isBlockedServiceIntent(intent)) {
+                if (isBlockedServiceIntent(intent, cfg)) {
                     HookEntry.log("[Service] Blocked startService: " + intent.getComponent().getClassName());
                     param.setResult(null);
                 }
             }
         });
+    }
 
-        // 3. 拦截小程序与农场入口处理器
+    private static void hookMiniProgramRemoval(ClassLoader cl) {
+        // 拦截小程序与农场入口处理器
         hookVoidClassMethods(cl, "com.tencent.mobileqq.mini.entry.MiniAppEntryHandler", "onReceive");
         hookVoidClassMethods(cl, "com.tencent.mobileqq.mini.push.MiniAppPushHandler", "onReceive");
         hookVoidClassMethods(cl, "com.tencent.qqmini.sdk.launcher.AppLoaderFactory", "init");
 
-        // 4. 彻底移除消息列表下拉二楼“小程序”抽屉
+        // 彻底移除消息列表下拉二楼“小程序”抽屉
         hookMiniAppPullDesktop(cl);
     }
 
@@ -163,28 +168,39 @@ public final class ModuleBlockHooks {
         hookVoidClassMethods(cl, "com.tencent.ams.mosaic.MosaicManager", "init");
     }
 
-    private static boolean isBlockedActivityTarget(String clsName) {
+    private static boolean isMiniBlockedTarget(String clsName) {
         if (clsName == null) return false;
         return clsName.startsWith("com.tencent.mobileqq.mini.")
                 || clsName.startsWith("com.tencent.mobileqq.minigame.")
                 || clsName.startsWith("com.tencent.qqmini.")
                 || clsName.startsWith("com.tencent.mm.plugin.appbrand.")
-                || clsName.startsWith("com.tencent.luggage.")
-                || clsName.startsWith("com.tencent.biz.comic.")
-                || clsName.startsWith("com.tencent.mobileqq.zplan.aigc.")
+                || clsName.startsWith("com.tencent.luggage.");
+    }
+
+    private static boolean isHeavyBlockedTarget(String clsName) {
+        if (clsName == null) return false;
+        return clsName.startsWith("com.tencent.biz.comic.")
+                || clsName.startsWith("com.tencent.mobileqq.zplan.")
+                || clsName.startsWith("com.tencent.mobileqq.zootopia.")
+                || clsName.startsWith("com.tencent.zplan.")
+                || clsName.startsWith("com.epicgames.ue4.")
+                || clsName.startsWith("com.tencent.filament.")
+                || clsName.startsWith("com.tencent.mobileqq.qqshow.")
                 || clsName.startsWith("com.tencent.mobileqq.wink.aiavatar.")
                 || clsName.startsWith("com.tencent.mobileqq.wink.aitaskbox.")
                 || clsName.startsWith("com.tencent.mobileqq.ai.main.AIAvatar");
     }
 
-    private static boolean isBlockedServiceIntent(Intent intent) {
+    private static boolean isBlockedServiceIntent(Intent intent, OptConfig cfg) {
         if (intent == null || intent.getComponent() == null) return false;
         String cls = intent.getComponent().getClassName();
-        return cls.startsWith("com.tencent.luggage.")
-                || cls.startsWith("com.tencent.mobileqq.mini.")
-                || cls.startsWith("com.tencent.mobileqq.minigame.")
-                || cls.startsWith("com.tencent.qqmini.")
-                || cls.startsWith("com.tencent.mm.plugin.appbrand.");
+        if (cfg.blockMiniProgram && isMiniBlockedTarget(cls)) {
+            return true;
+        }
+        return cfg.blockHeavyModules && (cls.startsWith("com.tencent.zplan.")
+                || cls.startsWith("com.tencent.mobileqq.zplan.")
+                || cls.startsWith("com.tencent.mobileqq.zootopia.")
+                || cls.startsWith("com.epicgames.ue4."));
     }
 
     private static Intent findIntentArg(Object[] args) {

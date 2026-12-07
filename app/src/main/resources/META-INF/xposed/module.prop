@@ -1,7 +1,7 @@
 id=com.seagull.qqlite
 name=QQ极速精简
-version=v1.0.4
-versionCode=5
+version=v1.0.5
+versionCode=6
 author=bh4gmi
 description=QQ 9.3.25 启动加速、重型模块精简（频道/小世界/ZPlan/小程序/广告/QNE/监控）及地图定位按需懒加载
 minApiVersion=101
