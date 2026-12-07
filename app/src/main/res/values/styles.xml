@@ -1,4 +1,7 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.AppSettings" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
+    <style name="Theme.AppSettings" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:statusBarColor">#FFF5F7FA</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
 </resources>

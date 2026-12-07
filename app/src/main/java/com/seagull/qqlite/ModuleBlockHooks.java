@@ -20,7 +20,11 @@ public final class ModuleBlockHooks {
         }
         if (cfg.blockHeavyModules) {
             hookHeavyBusinessModules(cl);
+        }
+        if (cfg.lazyDynamicQzoneTab) {
             hookDynamicTabToQZone(cl);
+        }
+        if (cfg.cleanDrawerUi) {
             hookDrawerCleanup();
         }
         if (cfg.blockAdsAndTrackers) {
