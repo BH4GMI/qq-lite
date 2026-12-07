@@ -17,8 +17,8 @@ android {
         applicationId 'com.seagull.qqlite'
         minSdk 26
         targetSdk 34
-        versionCode 3
-        versionName '1.0.2'
+        versionCode 4
+        versionName '1.0.3'
         resValue 'string', 'xposed_description', 'QQ 9.3.25 启动加速、重型模块精简（频道/小世界/ZPlan/小程序/广告/QNE/监控）及地图定位按需懒加载'
     }
 

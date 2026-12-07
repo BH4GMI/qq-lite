@@ -213,59 +213,95 @@ public final class ModuleBlockHooks {
                             param.args[0] = android.view.View.GONE;
                             return;
                         }
-                        CharSequence desc = v.getContentDescription();
-                        if (desc != null && ("会员中心".contentEquals(desc) || "个性装扮".contentEquals(desc))) {
+                        if (isDrawerBlockedDesc(v.getContentDescription())) {
                             v.setTag(TAG_HIDE_VIEW, Boolean.TRUE);
                             param.args[0] = android.view.View.GONE;
                         }
                     }
                 });
 
-        // 2. 会员中心 / 个性装扮行容器通过 contentDescription 精准隐藏
+        // 2. 兜底：XML inflate 出来的 Button/TextView 上屏时直接检查 contentDescription 与 text
+        XpCompat.findAndHookMethod(android.view.View.class, "onAttachedToWindow",
+                new XpCompat.MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(XpCompat.MethodParam param) {
+                        android.view.View v = (android.view.View) param.thisObject;
+                        if (isDrawerBlockedDesc(v.getContentDescription())) {
+                            markAndHide(v);
+                            return;
+                        }
+                        if (v instanceof android.widget.TextView) {
+                            handleDrawerTextView((android.widget.TextView) v, ((android.widget.TextView) v).getText());
+                        }
+                    }
+                });
+
+        // 3. 动态 setContentDescription 拦截
         XpCompat.findAndHookMethod(android.view.View.class, "setContentDescription", CharSequence.class,
                 new XpCompat.MethodHook() {
                     @Override
                     protected void afterHookedMethod(XpCompat.MethodParam param) {
-                        CharSequence desc = (CharSequence) param.args[0];
-                        if (desc != null && ("会员中心".contentEquals(desc) || "个性装扮".contentEquals(desc))) {
+                        if (isDrawerBlockedDesc((CharSequence) param.args[0])) {
                             markAndHide((android.view.View) param.thisObject);
                         }
                     }
                 });
 
-        // 3. 创建QQ秀 & 底部天气城市（resource-id: pno）
+        // 4. 动态 setText 拦截：会员中心 / 个性装扮 / 免流量 / 创建QQ秀 / 天气(pno)
         XpCompat.findAndHookMethod(android.widget.TextView.class, "setText",
                 CharSequence.class, android.widget.TextView.BufferType.class,
                 new XpCompat.MethodHook() {
                     @Override
                     protected void afterHookedMethod(XpCompat.MethodParam param) {
-                        android.widget.TextView tv = (android.widget.TextView) param.thisObject;
-                        CharSequence text = (CharSequence) param.args[0];
-                        if (text != null && "创建QQ秀".contentEquals(text)) {
-                            android.view.ViewParent p = tv.getParent();
-                            if (p instanceof android.view.View) {
-                                markAndHide((android.view.View) p);
-                            } else {
-                                markAndHide(tv);
-                            }
-                            return;
-                        }
-                        int id = tv.getId();
-                        if (id != android.view.View.NO_ID) {
-                            try {
-                                String entryName = tv.getResources().getResourceEntryName(id);
-                                if ("pno".equals(entryName)) {
-                                    android.view.ViewParent p = tv.getParent();
-                                    if (p instanceof android.view.View) {
-                                        markAndHide((android.view.View) p);
-                                    } else {
-                                        markAndHide(tv);
-                                    }
-                                }
-                            } catch (Throwable ignored) {}
-                        }
+                        handleDrawerTextView((android.widget.TextView) param.thisObject, (CharSequence) param.args[0]);
                     }
                 });
+    }
+
+    private static boolean isDrawerBlockedDesc(CharSequence desc) {
+        if (desc == null) return false;
+        String s = desc.toString().trim();
+        return "会员中心".equals(s) || "个性装扮".equals(s) || "免流量".equals(s);
+    }
+
+    private static void handleDrawerTextView(android.widget.TextView tv, CharSequence text) {
+        if (text != null) {
+            String s = text.toString().trim();
+            if ("创建QQ秀".equals(s)) {
+                android.view.ViewParent p = tv.getParent();
+                markAndHide(p instanceof android.view.View ? (android.view.View) p : tv);
+                return;
+            }
+            if ("会员中心".equals(s) || "个性装扮".equals(s) || "免流量".equals(s)) {
+                // pll(TextView) -> plk(LinearLayout) -> Button(行容器)
+                android.view.View target = tv;
+                android.view.ViewParent p1 = tv.getParent();
+                if (p1 instanceof android.view.View) {
+                    target = (android.view.View) p1;
+                    android.view.ViewParent p2 = p1.getParent();
+                    if (p2 instanceof android.widget.Button || p2 instanceof android.view.ViewGroup) {
+                        // 仅当 p1 是 plk 且 p2 是行容器时隐藏 p2
+                        try {
+                            int pid = target.getId();
+                            if (pid != android.view.View.NO_ID && "plk".equals(tv.getResources().getResourceEntryName(pid))) {
+                                target = (android.view.View) p2;
+                            }
+                        } catch (Throwable ignored) {}
+                    }
+                }
+                markAndHide(target);
+                return;
+            }
+        }
+        int id = tv.getId();
+        if (id != android.view.View.NO_ID) {
+            try {
+                if ("pno".equals(tv.getResources().getResourceEntryName(id))) {
+                    android.view.ViewParent p = tv.getParent();
+                    markAndHide(p instanceof android.view.View ? (android.view.View) p : tv);
+                }
+            } catch (Throwable ignored) {}
+        }
     }
 
     private static void markAndHide(android.view.View v) {
