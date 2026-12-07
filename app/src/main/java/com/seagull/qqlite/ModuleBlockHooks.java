@@ -21,6 +21,7 @@ public final class ModuleBlockHooks {
         if (cfg.blockHeavyModules) {
             hookHeavyBusinessModules(cl);
             hookDynamicTabToQZone(cl);
+            hookDrawerCleanup();
         }
         if (cfg.blockAdsAndTrackers) {
             hookAdsAndEdgeAI(cl);
@@ -196,6 +197,82 @@ public final class ModuleBlockHooks {
         Class<?> cls = XpCompat.findClassIfExists(className, cl);
         if (cls != null) {
             XpCompat.hookAllMethods(cls, methodName, XpCompat.MethodReplacement.DO_NOTHING);
+        }
+    }
+
+    private static final int TAG_HIDE_VIEW = 0x7A0F9901;
+
+    private static void hookDrawerCleanup() {
+        // 1. 拦截 setVisibility，防止隐藏后又被业务代码重新置为 VISIBLE
+        XpCompat.findAndHookMethod(android.view.View.class, "setVisibility", int.class,
+                new XpCompat.MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(XpCompat.MethodParam param) {
+                        android.view.View v = (android.view.View) param.thisObject;
+                        if (Boolean.TRUE.equals(v.getTag(TAG_HIDE_VIEW))) {
+                            param.args[0] = android.view.View.GONE;
+                            return;
+                        }
+                        CharSequence desc = v.getContentDescription();
+                        if (desc != null && ("会员中心".contentEquals(desc) || "个性装扮".contentEquals(desc))) {
+                            v.setTag(TAG_HIDE_VIEW, Boolean.TRUE);
+                            param.args[0] = android.view.View.GONE;
+                        }
+                    }
+                });
+
+        // 2. 会员中心 / 个性装扮行容器通过 contentDescription 精准隐藏
+        XpCompat.findAndHookMethod(android.view.View.class, "setContentDescription", CharSequence.class,
+                new XpCompat.MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(XpCompat.MethodParam param) {
+                        CharSequence desc = (CharSequence) param.args[0];
+                        if (desc != null && ("会员中心".contentEquals(desc) || "个性装扮".contentEquals(desc))) {
+                            markAndHide((android.view.View) param.thisObject);
+                        }
+                    }
+                });
+
+        // 3. 创建QQ秀 & 底部天气城市（resource-id: pno）
+        XpCompat.findAndHookMethod(android.widget.TextView.class, "setText",
+                CharSequence.class, android.widget.TextView.BufferType.class,
+                new XpCompat.MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(XpCompat.MethodParam param) {
+                        android.widget.TextView tv = (android.widget.TextView) param.thisObject;
+                        CharSequence text = (CharSequence) param.args[0];
+                        if (text != null && "创建QQ秀".contentEquals(text)) {
+                            android.view.ViewParent p = tv.getParent();
+                            if (p instanceof android.view.View) {
+                                markAndHide((android.view.View) p);
+                            } else {
+                                markAndHide(tv);
+                            }
+                            return;
+                        }
+                        int id = tv.getId();
+                        if (id != android.view.View.NO_ID) {
+                            try {
+                                String entryName = tv.getResources().getResourceEntryName(id);
+                                if ("pno".equals(entryName)) {
+                                    android.view.ViewParent p = tv.getParent();
+                                    if (p instanceof android.view.View) {
+                                        markAndHide((android.view.View) p);
+                                    } else {
+                                        markAndHide(tv);
+                                    }
+                                }
+                            } catch (Throwable ignored) {}
+                        }
+                    }
+                });
+    }
+
+    private static void markAndHide(android.view.View v) {
+        if (v == null) return;
+        v.setTag(TAG_HIDE_VIEW, Boolean.TRUE);
+        if (v.getVisibility() != android.view.View.GONE) {
+            v.setVisibility(android.view.View.GONE);
         }
     }
 }
