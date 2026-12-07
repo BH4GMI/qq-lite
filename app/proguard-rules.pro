@@ -1,0 +1,4 @@
+-keep class com.seagull.qqlite.HookEntry { *; }
+-keep class com.seagull.qqlite.** { *; }
+-keep class io.github.libxposed.** { *; }
+-dontwarn io.github.libxposed.**
