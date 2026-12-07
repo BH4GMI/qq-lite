@@ -148,9 +148,6 @@ public final class LazyLocationMapHooks {
             }
             return true;
         }
-        if (cfg.lazyLoadLocationMap && libName.startsWith("DownloadProxy")) {
-            return !sMediaAllowed;
-        }
         if (cfg.blockMiniProgram && MINI_LIBS.contains(libName)) {
             return true;
         }
